@@ -151,7 +151,7 @@ export default function GoalsScreen() {
           );
         }}
       />
-      <FAB onPress={() => router.push('/goals/new')} />
+      <FAB testID="goals-fab" onPress={() => router.push('/goals/new')} />
     </SafeAreaView>
   );
 }

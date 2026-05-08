@@ -94,7 +94,7 @@ export default function OrdersScreen() {
           </TouchableOpacity>
         )}
       />
-      <FAB onPress={() => router.push('/orders/new')} />
+      <FAB testID="orders-fab" onPress={() => router.push('/orders/new')} />
     </SafeAreaView>
   );
 }
