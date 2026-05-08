@@ -1,0 +1,59 @@
+{
+  "summary": "Frontend-only mobile-web E2E testing of 5 new features (Venta rápida, Alertas, Modo de tipo de negocio, Resumen inteligente, Pedidos convertibles). Verified Dashboard loads with all required testIDs, QuickSaleSheet opens & validates (no product, qty<=0), Alertas section renders the expected 2 'Cliente con deuda' (María & Carlos, $50.000 each) + 1 'Meta en riesgo' alert ($800.000 falta) with testIDs alert-debt-1, alert-debt-2, alert-goal-1, Resumen inteligente card (testID monthly-insights) renders all 7 plain-language bullets (ventas mensuales, MoM disclaimer when only 1 month of data, top product=Gorra deportiva, top customer=María González, top expense=Insumos $50.000, $100.000 pendiente por cobrar, falta $800.000 para la meta). Currency formatted as '$ 200.000' COP style. Source review confirms quick-sale-btn-ventas testID is wired in (tabs)/ventas.tsx line 49.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Quick Sale - successful save end-to-end",
+        "issue": "Could not complete a successful save in automated run because RN Alert.alert dialogs (custom RN modal, not native browser dialog) cannot be intercepted by Playwright dialog handler, AND the Customer Picker (modal) appeared to remain layered over the Quick Sale Sheet after onSelect, intercepting later FilterChips taps. Sheet stayed visible after final 'Pagada'+'Guardar' click and kpi-sales remained at $200.000. Needs visual/manual confirmation of whether (a) the customer picker actually closes onSelect, and (b) whether stacked Modal pageSheet z-order is correct on web. Source code shows CustomerPicker.onSelect={setCustomer} but no explicit onClose wired into onSelect — verify Pickers.tsx auto-closes after selection.",
+        "affected_testIDs": ["quick-sale-sheet", "quick-pick-customer", "quick-save"]
+      },
+      {
+        "flow": "Alert tap navigation (debt -> /customer/{id}, goal -> /goals)",
+        "issue": "Tap on alert-debt-1 did not change URL away from '/' in automated run (could be overlay interception from leftover quick-sale-sheet/customer-picker in the same session). Source code (index.tsx line 322) does call router.push(a.actionRoute) which is correct. Recommend main agent verify with a fresh page load and a single-shot click.",
+        "affected_testIDs": ["alert-debt-1", "alert-debt-2", "alert-goal-1"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "Console (carry-over from iteration 1)",
+        "issue": "Same deprecation warnings still present: props.pointerEvents, shadow* props, TouchableMixin. Also 'Unknown event handler property onStartShouldSetResponder/onResponder*' errors from react-native-web on Modal pageSheet. Non-blocking."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/tmp/01_dashboard.png",
+    "/tmp/02_dashboard_mid.png",
+    "/tmp/qs_ready.png",
+    "/tmp/qs_after.png",
+    "/tmp/ventas.png"
+  ],
+  "action_items": [
+    "Verify CustomerPicker (and ProductPicker) auto-close on selection in /app/frontend/src/components/Pickers.tsx — they should call onClose() after onSelect() so stacked Modal layering does not block subsequent QuickSaleSheet interactions.",
+    "Self-test the full happy path of Venta rápida: select Camiseta básica -> qty 1 -> Pagada -> Guardar -> sheet closes -> kpi-sales increases by ~product price -> sale appears in Ventas list -> stock decrements on Productos.",
+    "Self-test alert navigation in a fresh session: tap alert-debt-1 (should go to /customer/1), tap alert-goal-1 (should go to /goals).",
+    "Self-test 'Modo de tipo de negocio' chip switching in /settings: change to Servicios -> Productos tab title becomes 'Servicios', search placeholder uses 'servicio', stock badges hidden; change to Comida -> expenses category 'Empaques' chip available.",
+    "Self-test Pedidos convertibles: open a pending order, tap 'Entregar y convertir en venta' -> convert-modal opens -> confirm with Pagada -> sale created, button becomes 'Convertido en venta', second convert blocked.",
+    "(Optional carry-over from iter1) Add testID=\"orders-fab\" and testID=\"goals-fab\" for parity."
+  ],
+  "critical_code_review_comments": [
+    "Source verified: Inicio renders QuickSaleSheet & Alerts & monthly-insights correctly; ventas.tsx wires testID quick-sale-btn-ventas at line 49.",
+    "QuickSaleSheet validations are comprehensive in source: no product, qty<=0, negative price, paid>total, partial/pending without customer, stock warning. All Spanish messages match spec.",
+    "Computed alerts (insights.ts) correctly produce alert-debt-{customerId} and alert-goal-{goalId} ids — testID format alert-{id} matches spec.",
+    "Resumen inteligente bullets visible in live app exactly match the 7 spec items: total ventas, MoM disclaimer (only 1 month data so far), top product, top customer, top expense, pendiente por cobrar, falta para meta.",
+    "Currency formatting verified end-to-end as '$ 200.000' COP style (Dashboard KPIs, Goal card, Alerts text, monthly-insights bullets).",
+    "Modal stacking concern: ProductPicker & CustomerPicker rendered as siblings inside QuickSaleSheet's pageSheet Modal — on RN Web this can cause overlay layering glitches. Confirm Pickers.tsx wraps onSelect to also invoke onClose."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "N/A (offline SQLite, skipped per request)",
+    "frontend": "~80% — Dashboard + 5 new features visually & via testIDs verified rendering correctly with seed data. Save-flow chaining (Quick Sale save success, alert nav, conversion) was blocked in automation by stacked-Modal overlay; source review of all 5 features looks correct."
+  },
+  "seed_data_creation": "No new seed data created. Used app's auto-seeded data. Did not successfully persist any new sale (the Quick Sale automated save did not complete — see integration_issues).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "App URL: https://negocio-local-mvp.preview.emergentagent.com (from frontend/.env EXPO_PACKAGER_PROXY_URL). Allow ~10-12s after load for SQLite + dashboard compute. testIDs verified present and unique: quick-sale-btn, quick-sale-btn-ventas (in source), quick-sale-sheet, quick-pick-product, quick-pick-customer, quick-qty, quick-price, quick-paid-amount, quick-save, alert-debt-1, alert-debt-2, alert-goal-1, monthly-insights, alerts-empty, settings-kind, convert-modal. IMPORTANT: RNAlert.alert is NOT a browser native dialog — Playwright page.on('dialog') will not fire. To verify validations, assert that the modal stays visible (sheet not dismissed) and that no DB write occurred (kpi-sales unchanged). Modal layering: ProductPicker/CustomerPicker render inside the same parent as QuickSaleSheet — after picking, the picker should close itself; if it does not, all subsequent FilterChips/Save taps in QuickSaleSheet are intercepted. For navigation tests (alert -> /customer/{id} or /goals), use a fresh page reload between clicks to avoid stale Modal overlays. Test on viewport 390x844.",
+  "rca_of_issue": "Quick Sale automation could not complete a successful save in this run. Most likely RCA: CustomerPicker (and possibly ProductPicker) onSelect handler does not also call onClose, so the picker Modal stays mounted/visible above the QuickSaleSheet, causing later taps on payment-status FilterChips and Guardar button to be intercepted by the picker overlay. Mitigation: in /app/frontend/src/components/Pickers.tsx, ensure the row onPress is `() => { onSelect(item); onClose(); }`. Reproduction: open QS -> pick product -> open customer picker -> pick customer -> observe whether picker closes; if not, that's the root cause."
+}

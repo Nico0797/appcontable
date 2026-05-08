@@ -160,11 +160,36 @@ export default function SettingsScreen() {
           />
           <Input
             testID="settings-type"
-            label="Tipo de negocio"
+            label="Tipo de negocio (texto libre)"
             value={businessType}
             onChangeText={setBusinessType}
             placeholder="Tienda, panadería, restaurante…"
           />
+          <View style={{ gap: 6 }}>
+            <Text style={{ color: t.colors.text, fontWeight: '600' }}>Modo de la app</Text>
+            <FilterChips
+              testID="settings-kind"
+              value={businessType.toLowerCase().includes('servic') ? 'services' : businessType.toLowerCase().includes('comid') || businessType.toLowerCase().includes('aliment') || businessType.toLowerCase().includes('food') ? 'food' : businessType.toLowerCase().includes('product') ? 'products' : 'general'}
+              onChange={(v) => {
+                const labelMap: Record<string, string> = {
+                  general: 'General',
+                  products: 'Productos',
+                  services: 'Servicios',
+                  food: 'Comida / alimentos',
+                };
+                setBusinessType(labelMap[v as string] ?? 'General');
+              }}
+              options={[
+                { label: 'General', value: 'general' },
+                { label: 'Productos', value: 'products' },
+                { label: 'Servicios', value: 'services' },
+                { label: 'Comida', value: 'food' },
+              ]}
+            />
+            <Text style={{ color: t.colors.textMuted, fontSize: 11 }}>
+              Cambia textos y sugerencias (Producto/Servicio, alertas de stock, categorías de gastos).
+            </Text>
+          </View>
 
           <SectionHeader title="Moneda" />
           <FilterChips

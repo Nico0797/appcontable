@@ -626,7 +626,10 @@ export async function deleteOrder(id: number): Promise<void> {
   await db.runAsync('DELETE FROM orders WHERE id = ?', [id]);
 }
 
-export async function convertOrderToSale(orderId: number): Promise<number> {
+export async function convertOrderToSale(
+  orderId: number,
+  options: { paid_amount?: number; payment_method?: string } = {}
+): Promise<number> {
   const db = await getDb();
   const order = await getOrder(orderId);
   if (!order) throw new Error('Pedido no encontrado');
@@ -659,8 +662,8 @@ export async function convertOrderToSale(orderId: number): Promise<number> {
     sale_date: new Date().toISOString(),
     customer_id: order.customer_id,
     discount: order.discount,
-    payment_method: 'cash',
-    paid_amount: 0,
+    payment_method: options.payment_method ?? 'cash',
+    paid_amount: options.paid_amount ?? 0,
     notes: `Convertido del pedido #${orderId}`,
     items: itemsWithCost,
   });

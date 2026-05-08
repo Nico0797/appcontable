@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, ScrollView, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, Alert, TouchableOpacity, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/theme';
 import { useAppStore } from '../../src/store/store';
 import {
@@ -13,8 +14,10 @@ import {
   OrderItem,
   updateOrderStatus,
 } from '../../src/db/queries';
-import { Badge, Button, Card, FilterChips, ScreenHeader } from '../../src/components/UI';
+import { Badge, Button, Card, FilterChips, Input, ScreenHeader } from '../../src/components/UI';
 import { formatCurrency, formatDate, orderStatusLabel } from '../../src/utils/format';
+
+type PayState = 'paid' | 'partial' | 'pending';
 
 export default function OrderDetail() {
   const t = useTheme();
@@ -28,6 +31,11 @@ export default function OrderDetail() {
 
   const [order, setOrder] = useState<Order | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
+  const [showConvert, setShowConvert] = useState(false);
+  const [payState, setPayState] = useState<PayState>('paid');
+  const [paidAmount, setPaidAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [converting, setConverting] = useState(false);
 
   const load = useCallback(async () => {
     setOrder(await getOrder(oid));
@@ -67,29 +75,63 @@ export default function OrderDetail() {
   };
 
   const onConvert = () => {
+    if (!order) return;
     if (order.converted_sale_id) {
       Alert.alert('Ya convertido', 'Este pedido ya fue convertido en una venta.');
       return;
     }
-    Alert.alert(
-      'Convertir en venta',
-      'Se creará una venta real y se descontará el stock. ¿Continuar?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Convertir',
-          onPress: async () => {
-            try {
-              const saleId = await convertOrderToSale(oid);
-              triggerRefresh();
-              router.replace(`/sale/${saleId}`);
-            } catch (e: any) {
-              Alert.alert('Error', e?.message ?? 'No se pudo convertir');
-            }
-          },
-        },
-      ]
-    );
+    if (order.status === 'cancelled') {
+      Alert.alert('No permitido', 'No se puede convertir un pedido cancelado.');
+      return;
+    }
+    if (order.status === 'pending') {
+      Alert.alert(
+        'Marcar como entregado',
+        'El pedido está pendiente. ¿Marcarlo como entregado y convertir en venta?',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Continuar', onPress: () => setShowConvert(true) },
+        ]
+      );
+      return;
+    }
+    setShowConvert(true);
+  };
+
+  const doConvert = async () => {
+    if (!order) return;
+    const total = order.total;
+    const paid =
+      payState === 'paid'
+        ? total
+        : payState === 'pending'
+        ? 0
+        : parseFloat(paidAmount.replace(',', '.')) || 0;
+    if (paid > total + 0.001) {
+      Alert.alert('Error', 'El monto pagado no puede ser mayor al total');
+      return;
+    }
+    if (payState !== 'paid' && !order.customer_id) {
+      Alert.alert(
+        'Falta cliente',
+        'Selecciona un cliente para guardar ventas pendientes o parciales. Asigna un cliente al pedido antes de convertir.'
+      );
+      return;
+    }
+    setConverting(true);
+    try {
+      const saleId = await convertOrderToSale(oid, {
+        paid_amount: paid,
+        payment_method: paymentMethod,
+      });
+      setShowConvert(false);
+      triggerRefresh();
+      router.replace(`/sale/${saleId}`);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message ?? 'No se pudo convertir');
+    } finally {
+      setConverting(false);
+    }
   };
 
   const onDelete = () => {
@@ -193,11 +235,129 @@ export default function OrderDetail() {
             variant="success"
           />
         ) : null}
+        {order.status === 'preparing' && !order.converted_sale_id ? (
+          <Button
+            testID="convert-prep-to-sale"
+            title="Convertir en venta"
+            onPress={onConvert}
+            icon="cash"
+            variant="success"
+          />
+        ) : null}
+        {order.status === 'pending' && !order.converted_sale_id ? (
+          <Button
+            testID="convert-pending-to-sale"
+            title="Entregar y convertir en venta"
+            onPress={onConvert}
+            icon="cash"
+            variant="success"
+          />
+        ) : null}
         {order.converted_sale_id ? (
           <Button title="Convertido en venta" onPress={() => {}} disabled icon="checkmark-done" />
         ) : null}
         <Button title="Eliminar pedido" onPress={onDelete} variant="danger" icon="trash" />
       </ScrollView>
+
+      {/* Conversion modal */}
+      <Modal
+        visible={showConvert}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowConvert(false)}
+      >
+        <SafeAreaView style={{ flex: 1, backgroundColor: t.colors.background }} testID="convert-modal">
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: 14,
+              borderBottomWidth: 1,
+              borderBottomColor: t.colors.border,
+            }}
+          >
+            <Text style={{ flex: 1, color: t.colors.text, fontSize: 20, fontWeight: '800' }}>
+              Convertir en venta
+            </Text>
+            <TouchableOpacity onPress={() => setShowConvert(false)}>
+              <Ionicons name="close" size={26} color={t.colors.text} />
+            </TouchableOpacity>
+          </View>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 30 }}>
+              <Card>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: t.colors.textMuted }}>Total a cobrar</Text>
+                  <Text style={{ color: t.colors.text, fontSize: 22, fontWeight: '800' }}>
+                    {formatCurrency(order.total, currency)}
+                  </Text>
+                </View>
+                <Text style={{ color: t.colors.textMuted, fontSize: 12, marginTop: 4 }}>
+                  Se descontará el stock y se creará la venta.
+                </Text>
+              </Card>
+
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: t.colors.text, fontWeight: '600' }}>Estado del pago</Text>
+                <FilterChips
+                  value={payState}
+                  onChange={(v) => setPayState(v as PayState)}
+                  options={[
+                    { label: 'Pagada', value: 'paid' },
+                    { label: 'Parcial', value: 'partial' },
+                    { label: 'Pendiente', value: 'pending' },
+                  ]}
+                />
+              </View>
+
+              {payState === 'partial' ? (
+                <Input
+                  testID="convert-paid"
+                  label="Monto pagado"
+                  value={paidAmount}
+                  onChangeText={setPaidAmount}
+                  keyboardType="numeric"
+                  rightIcon="cash"
+                  onRightIconPress={() => setPaidAmount(String(order.total))}
+                />
+              ) : null}
+
+              {payState !== 'pending' ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={{ color: t.colors.text, fontWeight: '600' }}>Método</Text>
+                  <FilterChips
+                    value={paymentMethod}
+                    onChange={(v) => setPaymentMethod(v as string)}
+                    options={[
+                      { label: 'Efectivo', value: 'cash' },
+                      { label: 'Transferencia', value: 'transfer' },
+                      { label: 'Tarjeta', value: 'card' },
+                      { label: 'Otro', value: 'other' },
+                    ]}
+                  />
+                </View>
+              ) : null}
+
+              {payState !== 'paid' && !order.customer_id ? (
+                <Text style={{ color: t.colors.error, fontSize: 12 }}>
+                  ⚠ Este pedido no tiene cliente. Asigna un cliente al pedido antes de convertir con saldo
+                  pendiente.
+                </Text>
+              ) : null}
+
+              <Button
+                testID="confirm-convert"
+                title="Confirmar conversión"
+                onPress={doConvert}
+                loading={converting}
+                icon="checkmark-circle"
+                size="lg"
+                variant="success"
+              />
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }

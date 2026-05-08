@@ -14,8 +14,11 @@ import { BarChart, LineChart } from 'react-native-gifted-charts';
 import { useTheme } from '../../src/theme/theme';
 import { useAppStore } from '../../src/store/store';
 import { computeDashboard, DashboardData, getPeriodRange, PeriodKey } from '../../src/utils/calculations';
+import { computeAlerts, computeMonthlyInsights, Alert as BizAlert, MonthlyInsight } from '../../src/utils/insights';
+import { getBusinessKindConfig } from '../../src/utils/businessKind';
 import { formatCurrency, formatCurrencyCompact, formatDate, shouldUseCompact } from '../../src/utils/format';
-import { Card, FilterChips, KpiCard, SectionHeader, Badge } from '../../src/components/UI';
+import { Card, FilterChips, KpiCard, SectionHeader, Badge, Button } from '../../src/components/UI';
+import { QuickSaleSheet } from '../../src/components/QuickSaleSheet';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -25,19 +28,28 @@ export default function Inicio() {
   const settings = useAppStore((s) => s.settings);
   const refreshTick = useAppStore((s) => s.refreshTick);
   const currency = settings?.currency ?? 'COP';
+  const kindCfg = getBusinessKindConfig(settings?.business_type);
 
   const [period, setPeriod] = useState<PeriodKey>('month');
   const [data, setData] = useState<DashboardData | null>(null);
+  const [alerts, setAlerts] = useState<BizAlert[]>([]);
+  const [monthly, setMonthly] = useState<MonthlyInsight[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [chartCardWidth, setChartCardWidth] = useState(0);
+  const [showQuickSale, setShowQuickSale] = useState(false);
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
     const range = getPeriodRange(period);
     const d = await computeDashboard(range);
     setData(d);
+    const a = await computeAlerts({ showLowStock: kindCfg.showLowStockAlerts });
+    setAlerts(a);
+    const mi = await computeMonthlyInsights();
+    setMonthly(mi);
     setRefreshing(false);
-  }, [period]);
+  }, [period, kindCfg.showLowStockAlerts]);
 
   useFocusEffect(
     useCallback(() => {
@@ -50,28 +62,6 @@ export default function Inicio() {
 
   // Currency formatter that auto-switches to compact when value is too big
   const fc = (v: number) => (shouldUseCompact(v) ? formatCurrencyCompact(v, currency) : formatCurrency(v, currency));
-
-  const insights: string[] = [];
-  if (data) {
-    if (data.topProductByQty)
-      insights.push(`Tu producto más vendido fue ${data.topProductByQty.name}.`);
-    if (data.totalSales > 0)
-      insights.push(`Has vendido ${formatCurrency(data.totalSales, currency)} en este periodo.`);
-    if (data.goal && data.goal.remaining > 0)
-      insights.push(
-        `Te falta ${formatCurrency(data.goal.remaining, currency)} para cumplir tu meta.`
-      );
-    if (data.totalPending > 0)
-      insights.push(
-        `Tienes ${formatCurrency(data.totalPending, currency)} pendiente por cobrar.`
-      );
-    if (data.topExpenseCategory)
-      insights.push(`Tu mayor gasto fue en ${data.topExpenseCategory.category}.`);
-    if (data.estimatedProfit !== 0)
-      insights.push(
-        `Tu utilidad estimada es ${formatCurrency(data.estimatedProfit, currency)}.`
-      );
-  }
 
   // Charts data — uses measured card width
   // Card padding (12*2) + yAxisLabelWidth (36) + safety margin (8) reserved for left axis area
@@ -171,6 +161,17 @@ export default function Inicio() {
               { label: 'Mes', value: 'month' },
               { label: 'Año', value: 'year' },
             ]}
+          />
+        </View>
+
+        {/* Quick sale button */}
+        <View style={{ marginBottom: 12 }}>
+          <Button
+            testID="quick-sale-btn"
+            title="+ Venta rápida"
+            onPress={() => setShowQuickSale(true)}
+            icon="flash"
+            size="lg"
           />
         </View>
 
@@ -300,8 +301,62 @@ export default function Inicio() {
           </Card>
         ) : null}
 
+        {/* Alerts */}
+        <SectionHeader
+          title="Alertas"
+          action={alerts.length > 5 ? (showAllAlerts ? 'Ver menos' : 'Ver todas') : undefined}
+          onActionPress={() => setShowAllAlerts(!showAllAlerts)}
+        />
+        {alerts.length === 0 ? (
+          <Card testID="alerts-empty">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Ionicons name="checkmark-circle" size={20} color={t.colors.success} />
+              <Text style={{ color: t.colors.text, fontWeight: '600', flex: 1 }}>
+                Todo está tranquilo por ahora.
+              </Text>
+            </View>
+          </Card>
+        ) : (
+          <View style={{ gap: 8 }}>
+            {(showAllAlerts ? alerts : alerts.slice(0, 5)).map((a) => (
+              <AlertCard key={a.id} alert={a} onPress={() => router.push(a.actionRoute as any)} />
+            ))}
+          </View>
+        )}
+
+        {/* Monthly insights */}
+        {monthly.length > 0 ? (
+          <>
+            <SectionHeader title="Resumen inteligente" />
+            <Card testID="monthly-insights">
+              <View style={{ gap: 10 }}>
+                {monthly.map((mi) => (
+                  <View key={mi.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+                    <Ionicons
+                      name={mi.icon as any}
+                      size={16}
+                      color={
+                        mi.positive === false
+                          ? t.colors.error
+                          : mi.positive === true
+                          ? t.colors.success
+                          : t.colors.primary
+                      }
+                      style={{ marginTop: 2 }}
+                    />
+                    <Text style={{ color: t.colors.text, fontSize: 14, flex: 1, lineHeight: 20 }}>
+                      {mi.text}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </Card>
+          </>
+        ) : null}
+
+
         {/* Smart cards */}
-        <SectionHeader title="Resumen inteligente" />
+        <SectionHeader title="Más detalles del periodo" />
         <View style={{ gap: 10 }}>
           <SmartCard
             icon="star"
@@ -503,26 +558,64 @@ export default function Inicio() {
           </>
         ) : null}
 
-        {/* Insights */}
-        {insights.length > 0 ? (
-          <>
-            <SectionHeader title="Insights" />
-            <Card>
-              <View style={{ gap: 10 }}>
-                {insights.map((tx, i) => (
-                  <View key={i} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-                    <Ionicons name="bulb" size={16} color={t.colors.primary} style={{ marginTop: 2 }} />
-                    <Text style={{ color: t.colors.text, fontSize: 14, flex: 1, lineHeight: 20 }}>
-                      {tx}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </Card>
-          </>
-        ) : null}
+        {/* Insights (legacy short list) */}
       </ScrollView>
+
+      <QuickSaleSheet
+        visible={showQuickSale}
+        onClose={() => setShowQuickSale(false)}
+        onSaved={() => load()}
+      />
     </SafeAreaView>
+  );
+}
+
+function AlertCard({ alert, onPress }: { alert: BizAlert; onPress: () => void }) {
+  const t = useTheme();
+  const colorMap = {
+    info: { bg: t.colors.infoBg, fg: t.colors.info },
+    warning: { bg: t.colors.warningBg, fg: t.colors.warning },
+    danger: { bg: t.colors.errorBg, fg: t.colors.error },
+  };
+  const c = colorMap[alert.level];
+  return (
+    <TouchableOpacity
+      testID={`alert-${alert.id}`}
+      onPress={onPress}
+      activeOpacity={0.85}
+      style={{
+        backgroundColor: t.colors.surface,
+        borderRadius: 14,
+        padding: 12,
+        borderWidth: 1,
+        borderColor: t.colors.border,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+      }}
+    >
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 18,
+          backgroundColor: c.bg,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Ionicons name={alert.icon as any} size={18} color={c.fg} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: t.colors.text, fontWeight: '700', fontSize: 13 }} numberOfLines={1}>
+          {alert.title}
+        </Text>
+        <Text style={{ color: t.colors.textMuted, fontSize: 12, lineHeight: 16 }} numberOfLines={2}>
+          {alert.message}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={t.colors.textMuted} />
+    </TouchableOpacity>
   );
 }
 
@@ -611,3 +704,4 @@ function OrderStatusPill({ label, count, color }: { label: string; count: number
     </View>
   );
 }
+

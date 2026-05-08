@@ -6,7 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/theme';
 import { useAppStore } from '../../src/store/store';
 import { listSales, SaleListRow } from '../../src/db/queries';
-import { Badge, EmptyState, FAB, FilterChips, SearchBar } from '../../src/components/UI';
+import { Badge, Button, EmptyState, FAB, FilterChips, SearchBar } from '../../src/components/UI';
+import { QuickSaleSheet } from '../../src/components/QuickSaleSheet';
 import { formatCurrency, formatDate, paymentStatusLabel } from '../../src/utils/format';
 
 type StatusFilter = 'all' | 'paid' | 'partial' | 'pending';
@@ -22,6 +23,7 @@ export default function Ventas() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [sales, setSales] = useState<SaleListRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [showQuickSale, setShowQuickSale] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,6 +45,12 @@ export default function Ventas() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: t.colors.background }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 10 }}>
         <Text style={{ color: t.colors.text, fontSize: 26, fontWeight: '800' }}>Ventas</Text>
+        <Button
+          testID="quick-sale-btn-ventas"
+          title="+ Venta rápida"
+          onPress={() => setShowQuickSale(true)}
+          icon="flash"
+        />
         <SearchBar
           testID="sales-search"
           value={search}
@@ -99,6 +107,12 @@ export default function Ventas() {
       />
 
       <FAB testID="sales-fab" icon="add" onPress={() => router.push('/sale/new')} />
+
+      <QuickSaleSheet
+        visible={showQuickSale}
+        onClose={() => setShowQuickSale(false)}
+        onSaved={load}
+      />
     </SafeAreaView>
   );
 }

@@ -7,6 +7,7 @@ import { useAppStore } from '../../src/store/store';
 import { listProducts, Product } from '../../src/db/queries';
 import { Badge, EmptyState, FAB, SearchBar } from '../../src/components/UI';
 import { formatCurrency } from '../../src/utils/format';
+import { getBusinessKindConfig } from '../../src/utils/businessKind';
 
 export default function Productos() {
   const t = useTheme();
@@ -14,6 +15,7 @@ export default function Productos() {
   const settings = useAppStore((s) => s.settings);
   const refreshTick = useAppStore((s) => s.refreshTick);
   const currency = settings?.currency ?? 'COP';
+  const kindCfg = getBusinessKindConfig(settings?.business_type);
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
@@ -33,12 +35,12 @@ export default function Productos() {
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: t.colors.background }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 10 }}>
-        <Text style={{ color: t.colors.text, fontSize: 26, fontWeight: '800' }}>Productos</Text>
+        <Text style={{ color: t.colors.text, fontSize: 26, fontWeight: '800' }}>{kindCfg.productPlural}</Text>
         <SearchBar
           testID="products-search"
           value={search}
           onChangeText={setSearch}
-          placeholder="Buscar por nombre o SKU"
+          placeholder={`Buscar ${kindCfg.productSingular.toLowerCase()}`}
         />
       </View>
       <FlatList
@@ -51,13 +53,13 @@ export default function Productos() {
             <EmptyState
               testID="empty-products"
               icon="cube-outline"
-              title={search ? 'No hay productos con esta búsqueda' : 'Aún no tienes productos'}
+              title={search ? `No hay ${kindCfg.productPlural.toLowerCase()} con esta búsqueda` : `Aún no tienes ${kindCfg.productPlural.toLowerCase()}`}
               message={
                 search
                   ? 'Prueba con otro término.'
-                  : 'Crea tu catálogo para comenzar a registrar ventas más rápido.'
+                  : `Crea tu catálogo para comenzar a registrar ventas más rápido.`
               }
-              actionLabel="Nuevo producto"
+              actionLabel={kindCfg.newProductLabel}
               onAction={() => router.push('/product/new')}
             />
           )
@@ -96,10 +98,12 @@ export default function Productos() {
                 <Text style={{ color: t.colors.text, fontSize: 16, fontWeight: '800' }}>
                   {formatCurrency(item.price, currency)}
                 </Text>
-                <Badge
-                  label={lowStock ? 'Sin stock' : `${item.stock} en stock`}
-                  variant={lowStock ? 'warning' : 'info'}
-                />
+                {kindCfg.showStock ? (
+                  <Badge
+                    label={lowStock ? 'Sin stock' : `${item.stock} en stock`}
+                    variant={lowStock ? 'warning' : 'info'}
+                  />
+                ) : null}
               </View>
             </TouchableOpacity>
           );

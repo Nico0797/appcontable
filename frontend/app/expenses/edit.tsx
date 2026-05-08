@@ -7,18 +7,20 @@ import { useAppStore } from '../../src/store/store';
 import { Button, FilterChips, Input, ScreenHeader } from '../../src/components/UI';
 import { createExpense, deleteExpense, getExpense, updateExpense } from '../../src/db/queries';
 import { todayDateOnly } from '../../src/utils/format';
-
-const CATEGORIES = ['Insumos', 'Transporte', 'Arriendo', 'Servicios', 'Nómina', 'Marketing', 'Otro'];
+import { getBusinessKindConfig } from '../../src/utils/businessKind';
 
 export default function EditExpense() {
   const t = useTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const eid = id ? Number(id) : null;
+  const settings = useAppStore((s) => s.settings);
   const triggerRefresh = useAppStore((s) => s.triggerRefresh);
+  const kindCfg = getBusinessKindConfig(settings?.business_type);
+  const CATEGORIES = kindCfg.expenseCategories;
 
   const [date, setDate] = useState(todayDateOnly());
-  const [category, setCategory] = useState('Insumos');
+  const [category, setCategory] = useState(CATEGORIES[0] ?? 'Otro');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
   const [notes, setNotes] = useState('');
