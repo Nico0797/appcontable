@@ -1,0 +1,93 @@
+{
+  "summary": "Frontend-only end-to-end testing of the Mi Negocio Local offline Expo/React Native app via mobile web preview (390x844). Verified app boot, SQLite seeding, KPIs computation, all 5 bottom tabs, sale/customer/product creation flows, payment (abono) flow including over-payment validation, settings screen with color theme change, expenses screen, orders empty state, and currency formatting. The app works end-to-end with no red-screen errors. All seed data appears correctly (2 customers, 3 products, 3 sales paid/parcial/pendiente, 2 expenses, 1 active monthly goal at 20%).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "FAB on orders/index.tsx (line 97)",
+        "issue": "FAB lacks testID prop for automated testing (other FABs use sales-fab/customers-fab/products-fab/expenses-fab). Add testID=\"orders-fab\".",
+        "testID": "orders-fab (missing)",
+        "priority": "LOW"
+      },
+      {
+        "component": "FAB on goals/index.tsx (line 154)",
+        "issue": "FAB lacks testID prop. Add testID=\"goals-fab\" for parity.",
+        "testID": "goals-fab (missing)",
+        "priority": "LOW"
+      },
+      {
+        "component": "(tabs)/_layout.tsx tabBarTestID",
+        "issue": "tabBarTestID does not get serialized as data-testid on the Expo web build (known expo-router-web limitation). Tabs are still navigable via visible label text, so this does not block users, only automated tests using [data-testid='tab-*']. Consider adding labelled testIDs via a custom tabBar if web E2E tests are required.",
+        "testID": "tab-inicio/tab-ventas/...",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Dashboard (Inicio)",
+        "issues": [
+          "Charts (gifted-charts) render with overlapping y-axis numbers (e.g. '80010', '60007') because chart values labels and axis numbers overlap visually on small mobile width. Consider hiding values on bars or using shorter K formatting to avoid label collision."
+        ]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "Multiple (UI/Pickers/etc.)",
+        "issue": "Console emits deprecation warnings: 'props.pointerEvents is deprecated. Use style.pointerEvents', '\"shadow*\" style props are deprecated. Use \"boxShadow\"', and 'TouchableMixin is deprecated. Please use Pressable.' Non-blocking but should be cleaned up before release."
+      },
+      {
+        "component": "expo dependency versions (npx expo doctor)",
+        "issue": "Several packages have versions outside the expected SDK range: @react-native-community/datetimepicker@9.1.0 (expected 8.4.4), expo-document-picker@55.0.13 (expected ~14.0.8), expo-file-system@55.0.19 (expected ~19.0.22), expo-sharing@55.0.18 (expected ~14.0.8), expo-sqlite@55.0.15 (expected ~16.0.10), react-native-svg@15.15.4 (expected 15.12.1). Currently functional on web but may break on native builds."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/tmp/01_home.png",
+    "/tmp/02_ventas.png",
+    "/tmp/03_clientes.png",
+    "/tmp/04_productos.png",
+    "/tmp/05_mas.png",
+    "/tmp/customer_created.png",
+    "/tmp/product_created.png",
+    "/tmp/sale_form.png",
+    "/tmp/sale_saved.png",
+    "/tmp/sale_detail.png",
+    "/tmp/payment_form.png",
+    "/tmp/payment_overflow.png",
+    "/tmp/after_payment.png",
+    "/tmp/settings.png",
+    "/tmp/goals.png",
+    "/tmp/expenses.png",
+    "/tmp/orders.png"
+  ],
+  "action_items": [
+    "(Optional, low priority) Add testID=\"orders-fab\" and testID=\"goals-fab\" to the FAB on /app/frontend/app/orders/index.tsx and /app/frontend/app/goals/index.tsx for consistency with the rest of the app.",
+    "(Optional) Investigate gifted-charts label/axis overlap on small mobile widths (Dashboard 'Ventas por día' & 'Gastos por categoría').",
+    "(Optional) Address Expo SDK package version mismatches reported by `npx expo doctor` to ensure native (iOS/Android) build compatibility.",
+    "(Optional) Replace deprecated APIs (props.pointerEvents, shadow* style props, TouchableMixin) with their modern equivalents.",
+    "Not retested but worth E1 self-verifying: Sale delete reverts stock, order pending→preparing→delivered→convert-to-sale and idempotent guard, Goal creation form, JSON backup file actually downloads, full data reset with double confirmation, and dark theme auto-switching."
+  ],
+  "critical_code_review_comments": [
+    "Inconsistent testID coverage on FAB components for orders & goals; trivial fix.",
+    "All money formatting consistently uses COP '$ 1.000.000' style — verified end-to-end (Dashboard, Ventas, Sale Detail, Expenses, Goal). ✓",
+    "Validation messages in Spanish work (Cliente requerido, Producto requerido, abono no puede superar saldo). ✓",
+    "Seed data is loaded automatically on first boot and matches spec exactly: 2 customers (María, Carlos), 3 products (Camiseta, Gorra, Pantalón), 3 sales (Pagada/Parcial/Pendiente), 2 expenses (Insumos $50k, Transporte $15k), 1 active monthly goal $1.000.000 at 20%. ✓",
+    "Smart cards on dashboard correctly compute Producto más vendido (Gorra deportiva, 2 uds), Producto con más ingresos (Pantalón jean), Cliente que más compró (María González $120k), Cliente con más saldo pendiente (María González $50k), Día con más ventas (7 may $80k), Categoría con más gasto (Insumos $50k). ✓",
+    "Payment flow: over-payment (>saldo) is correctly blocked; valid abono updates Pagado / Pendiente / Abonos count atomically. ✓",
+    "Settings: changing primary color (Morado) immediately re-renders 'Guardar configuración' button in the new color; theme change is reactive via Zustand store. ✓"
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "N/A (skipped per request — app is 100% offline SQLite)",
+    "frontend": "~95% — all primary user flows tested pass; only minor missing testIDs and chart label cosmetics remain"
+  },
+  "seed_data_creation": "No new seed data created. Used the app's auto-seeded data (2 customers/3 products/3 sales/2 expenses/1 goal). Tests added 1 TEST_Cliente, 1 TEST_Producto, 1 sale ($35k Carlos parcial), and 1 abono ($20k) to existing data — left in place for E1 self-verification.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "App URL: https://negocio-local-mvp.preview.emergentagent.com (note this is the actual EXPO_PACKAGER_PROXY_URL — the URL in the request was different but the live env variable points here). Allow ~6-8 seconds after navigation for SQLite (wa-sqlite worker) to initialise. testIDs are kebab-case and consistently present except on FABs in orders & goals. Tab navigation in expo-router web does NOT serialise tabBarTestID to data-testid; click via visible label text instead (page.get_by_text('Ventas', exact=True).last). Use mobile viewport 390x844.",
+  "rca_of_issue": "No critical issues detected. Two minor missing testIDs (orders-fab, goals-fab) are easy fixes. tabBar testID limitation is an upstream expo-router/web behaviour, not an app bug."
+}

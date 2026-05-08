@@ -22,4 +22,7 @@ config.cacheStores = [
 // Reduce the number of workers to decrease resource usage
 config.maxWorkers = 2;
 
+// Add wasm support for expo-sqlite web
+config.resolver.assetExts.push('wasm');
+
 module.exports = config;
