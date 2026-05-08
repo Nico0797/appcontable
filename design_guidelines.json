@@ -1,0 +1,134 @@
+{
+  "theme": "Light + Dark (Automatic)",
+  "archetype": "Archetype 4: Swiss & High-Contrast (Adapted for Professional Mobile CRM)",
+  "colors": {
+    "light": {
+      "primary": "#2563EB",
+      "primary_hover": "#1D4ED8",
+      "primary_foreground": "#FFFFFF",
+      "background": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "border": "#E2E8F0",
+      "text": "#0F172A",
+      "text_muted": "#64748B",
+      "success": "#16A34A",
+      "success_bg": "#DCFCE7",
+      "warning": "#D97706",
+      "warning_bg": "#FEF3C7",
+      "error": "#DC2626",
+      "error_bg": "#FEE2E2"
+    },
+    "dark": {
+      "primary": "#3B82F6",
+      "primary_hover": "#60A5FA",
+      "primary_foreground": "#FFFFFF",
+      "background": "#0F172A",
+      "surface": "#1E293B",
+      "border": "#334155",
+      "text": "#F8FAFC",
+      "text_muted": "#94A3B8",
+      "success": "#22C55E",
+      "success_bg": "#14532D",
+      "warning": "#F59E0B",
+      "warning_bg": "#78350F",
+      "error": "#EF4444",
+      "error_bg": "#7F1D1D"
+    }
+  },
+  "typography": {
+    "font_family": {
+      "headings": "Manrope, System",
+      "body": "Work Sans, System",
+      "numbers": "Work Sans, System (tabular-nums)"
+    },
+    "sizes": {
+      "h1": "text-3xl font-bold tracking-tight",
+      "h2": "text-2xl font-bold tracking-tight",
+      "h3": "text-xl font-semibold",
+      "h4": "text-lg font-semibold",
+      "body": "text-base font-normal",
+      "small": "text-sm font-medium",
+      "caption": "text-xs font-medium uppercase tracking-wider"
+    }
+  },
+  "spacing_and_layout": {
+    "screen_padding": "px-4 md:px-6",
+    "card_padding": "p-4 md:p-6",
+    "gap_standard": "gap-4",
+    "gap_large": "gap-6",
+    "border_radius": {
+      "card": "rounded-2xl",
+      "button": "rounded-xl",
+      "badge": "rounded-full",
+      "input": "rounded-xl"
+    }
+  },
+  "components": {
+    "bottom_navigation": {
+      "style": "Solid surface with top border. Active tab uses primary color, inactive uses muted text. Include subtle haptic feedback on tab press.",
+      "tabs": ["Inicio", "Ventas", "Clientes", "Productos", "Más"]
+    },
+    "fab_button": {
+      "style": "Floating Action Button. bottom-6 right-6. shadow-lg rounded-2xl p-4 bg-primary text-white"
+    },
+    "cards": {
+      "light_mode": "bg-white shadow-sm border border-slate-100",
+      "dark_mode": "bg-slate-800 border border-slate-700 shadow-none",
+      "kpi_card": "Top value large (h2), small trend indicator (+15%) next to it. Avoid unnecessary icons if data is clear."
+    },
+    "charts": {
+      "library": "react-native-gifted-charts",
+      "style": "Curved line charts. Line color: primary. Area gradient: primary to transparent. Hide grid lines except bottom baseline."
+    },
+    "badges": {
+      "style": "px-2.5 py-1 rounded-full text-xs font-bold",
+      "variants": {
+        "al_dia": "bg-green-100 text-green-800 (Dark: bg-green-900 text-green-300)",
+        "debe": "bg-amber-100 text-amber-800 (Dark: bg-amber-900 text-amber-300)"
+      }
+    },
+    "forms": {
+      "inputs": "Filled or outlined style. Large tap targets (min-h-[48px]). Use numeric keyboards for prices."
+    }
+  },
+  "media": {
+    "images": [
+      {
+        "category": "onboarding_hero",
+        "description": "Store owner for welcome or empty states",
+        "url": "https://images.pexels.com/photos/8475203/pexels-photo-8475203.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+      },
+      {
+        "category": "product_placeholder",
+        "description": "Default image for products without a photo",
+        "url": "https://images.unsplash.com/photo-1698376620976-6a1f258d844b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzB8MHwxfHNlYXJjaHwzfHxyZXRhaWwlMjBwcm9kdWN0JTIwcGFja2FnZSUyMG1vY2t1cHxlbnwwfHx8fDE3NzgxOTk0MTV8MA&ixlib=rb-4.1.0&q=85"
+      },
+      {
+        "category": "customer_avatar_1",
+        "description": "Sample customer avatar for seeds",
+        "url": "https://images.unsplash.com/photo-1758613654360-45f1ff78c0cf?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxNzV8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBwb3J0cmFpdCUyMG5ldXRyYWwlMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc3ODEyNjE1Mnww&ixlib=rb-4.1.0&q=85"
+      },
+      {
+        "category": "customer_avatar_2",
+        "description": "Sample customer avatar for seeds",
+        "url": "https://images.pexels.com/photos/31465356/pexels-photo-31465356.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+      }
+    ]
+  },
+  "accessibility_and_interactions": {
+    "touch_targets": "Minimum 44x44px for all interactive elements.",
+    "testing_attributes": "All interactive and key informational elements MUST include a data-testid attribute (or testID in React Native) to facilitate robust automated testing.",
+    "animations": "Use LayoutAnimation for list changes, Reanimated for smooth FAB transitions.",
+    "haptics": "Trigger light haptic feedback on success actions (e.g., Sale recorded) and heavy haptics on errors."
+  },
+  "instructions_to_main_agent": [
+    "Build 'Mi Negocio Local' as an offline React Native + Expo app using Expo Router for bottom tabs navigation.",
+    "Use .js files (not .tsx) as explicitly requested.",
+    "Implement local database with SQLite and state management with Zustand.",
+    "Ensure UI adapts automatically to the system's Light/Dark mode using the provided color scales.",
+    "Dashboard must utilize react-native-gifted-charts for animated, clear, and elegant data visualizations.",
+    "All monetary values should be formatted as COP (e.g., $ 15.000).",
+    "Seed initial data so the user can see the dashboard populated immediately.",
+    "Add 'data-testid' (and/or 'testID') to all interactive components for testing."
+  ]
+}
