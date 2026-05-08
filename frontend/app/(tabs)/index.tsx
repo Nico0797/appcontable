@@ -4,8 +4,8 @@ import {
   Text,
   ScrollView,
   RefreshControl,
-  Dimensions,
   TouchableOpacity,
+  LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -14,12 +14,10 @@ import { BarChart, LineChart } from 'react-native-gifted-charts';
 import { useTheme } from '../../src/theme/theme';
 import { useAppStore } from '../../src/store/store';
 import { computeDashboard, DashboardData, getPeriodRange, PeriodKey } from '../../src/utils/calculations';
-import { formatCurrency, formatDate } from '../../src/utils/format';
+import { formatCurrency, formatCurrencyCompact, formatDate, shouldUseCompact } from '../../src/utils/format';
 import { Card, FilterChips, KpiCard, SectionHeader, Badge } from '../../src/components/UI';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-
-const SCREEN_WIDTH = Dimensions.get('window').width;
 
 export default function Inicio() {
   const t = useTheme();
@@ -31,6 +29,7 @@ export default function Inicio() {
   const [period, setPeriod] = useState<PeriodKey>('month');
   const [data, setData] = useState<DashboardData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [chartCardWidth, setChartCardWidth] = useState(0);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -48,6 +47,9 @@ export default function Inicio() {
 
   const range = getPeriodRange(period);
   const greeting = settings?.business_name ?? 'Mi Negocio Local';
+
+  // Currency formatter that auto-switches to compact when value is too big
+  const fc = (v: number) => (shouldUseCompact(v) ? formatCurrencyCompact(v, currency) : formatCurrency(v, currency));
 
   const insights: string[] = [];
   if (data) {
@@ -71,63 +73,81 @@ export default function Inicio() {
       );
   }
 
-  // Chart data
-  const chartWidth = SCREEN_WIDTH - 64;
-  const lineData =
-    data?.salesByDay.map((d, i) => ({
-      value: d.total,
-      label: i % Math.max(1, Math.ceil(data.salesByDay.length / 6)) === 0 ? d.day.slice(5) : '',
-      dataPointText: '',
-    })) ?? [];
+  // Charts data — uses measured card width
+  // Card padding (12*2) + yAxisLabelWidth (36) + safety margin (8) reserved for left axis area
+  const Y_AXIS_LABEL_WIDTH = 36;
+  const CHART_PADDING = 24;
+  const chartInnerWidth = Math.max(0, chartCardWidth - CHART_PADDING - Y_AXIS_LABEL_WIDTH - 8);
 
-  const palette = [
-    t.colors.primary,
-    '#10B981',
-    '#F59E0B',
-    '#EF4444',
-    '#8B5CF6',
-    '#06B6D4',
-    '#F97316',
-  ];
-  const expBarData =
-    data?.expensesByCategory.slice(0, 7).map((e, i) => ({
-      value: e.total,
-      label: e.category.slice(0, 8),
-      frontColor: palette[i % palette.length],
-      topLabelComponent: () => null,
-    })) ?? [];
+  // Sales by day: thin out X labels to ~6 ticks max
+  const lineData =
+    data?.salesByDay.map((d, i, arr) => {
+      const tickEvery = Math.max(1, Math.ceil(arr.length / 6));
+      const showLabel = i === 0 || i === arr.length - 1 || i % tickEvery === 0;
+      return {
+        value: d.total,
+        label: showLabel ? d.day.slice(8) : '', // just day-of-month "01"
+      };
+    }) ?? [];
+  const lineSpacing =
+    lineData.length > 1
+      ? Math.max(8, Math.floor((chartInnerWidth - 50) / (lineData.length - 1)))
+      : 30;
+
+  // Expenses by category: top 5 + Otros
+  const palette = ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#94A3B8'];
+  const expByCat = data?.expensesByCategory ?? [];
+  let groupedExp = expByCat;
+  if (expByCat.length > 5) {
+    const top = expByCat.slice(0, 5);
+    const rest = expByCat.slice(5);
+    const otherTotal = rest.reduce((s, e) => s + e.total, 0);
+    groupedExp = [...top, { category: 'Otros', total: otherTotal }];
+  }
+  const truncateCat = (c: string) => (c.length > 7 ? `${c.slice(0, 6)}…` : c);
+  const expBarData = groupedExp.map((e, i) => ({
+    value: e.total,
+    label: truncateCat(e.category),
+    frontColor: palette[i % palette.length],
+    topLabelComponent: () => null,
+  }));
+  const barCount = Math.max(expBarData.length, 1);
+  const barWidth = Math.max(
+    18,
+    Math.min(40, Math.floor((chartInnerWidth - 50) / barCount) - 8)
+  );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: t.colors.background }}>
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
+        contentContainerStyle={{ padding: 14, paddingBottom: 90 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
         testID="dashboard-scroll"
       >
         {/* Header */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
-          <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 10 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ color: t.colors.textMuted, fontSize: 13, fontWeight: '600' }}>
               Hola{settings?.owner_name ? `, ${settings.owner_name}` : ''} 👋
             </Text>
             <Text
               testID="business-name"
               numberOfLines={1}
-              style={{ color: t.colors.text, fontSize: 24, fontWeight: '800', marginTop: 2 }}
+              style={{ color: t.colors.text, fontSize: 22, fontWeight: '800', marginTop: 2 }}
             >
               {greeting}
             </Text>
             <Text style={{ color: t.colors.textMuted, fontSize: 12, marginTop: 2 }}>
-              {format(range.start, "d MMM", { locale: es })} – {format(range.end, "d MMM yyyy", { locale: es })}
+              {format(range.start, 'd MMM', { locale: es })} – {format(range.end, 'd MMM yyyy', { locale: es })}
             </Text>
           </View>
           <TouchableOpacity
             testID="header-settings"
             onPress={() => router.push('/settings')}
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
+              width: 40,
+              height: 40,
+              borderRadius: 20,
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: t.colors.surface,
@@ -135,7 +155,7 @@ export default function Inicio() {
               borderColor: t.colors.border,
             }}
           >
-            <Ionicons name="settings-outline" size={20} color={t.colors.text} />
+            <Ionicons name="settings-outline" size={18} color={t.colors.text} />
           </TouchableOpacity>
         </View>
 
@@ -147,88 +167,95 @@ export default function Inicio() {
             onChange={(v) => setPeriod(v as PeriodKey)}
             options={[
               { label: 'Hoy', value: 'today' },
-              { label: 'Esta semana', value: 'week' },
-              { label: 'Este mes', value: 'month' },
-              { label: 'Este año', value: 'year' },
+              { label: 'Semana', value: 'week' },
+              { label: 'Mes', value: 'month' },
+              { label: 'Año', value: 'year' },
             ]}
           />
         </View>
 
-        {/* KPIs */}
-        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
-          <KpiCard
-            testID="kpi-sales"
-            label="Ventas"
-            value={formatCurrency(data?.totalSales ?? 0, currency)}
-            icon="trending-up"
-            color={t.colors.primary}
-          />
-          <KpiCard
-            testID="kpi-collected"
-            label="Cobrado"
-            value={formatCurrency(data?.totalCollected ?? 0, currency)}
-            icon="cash"
-            color={t.colors.success}
-          />
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
-          <KpiCard
-            testID="kpi-pending"
-            label="Por cobrar"
-            value={formatCurrency(data?.totalPending ?? 0, currency)}
-            icon="time"
-            color={t.colors.warning}
-          />
-          <KpiCard
-            testID="kpi-expenses"
-            label="Gastos"
-            value={formatCurrency(data?.totalExpenses ?? 0, currency)}
-            icon="arrow-down"
-            color={t.colors.error}
-          />
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
-          <KpiCard
-            testID="kpi-profit"
-            label="Utilidad estimada"
-            value={formatCurrency(data?.estimatedProfit ?? 0, currency)}
-            icon="wallet"
-            color={t.colors.info}
-          />
-          <KpiCard
-            testID="kpi-ticket"
-            label="Ticket promedio"
-            value={formatCurrency(data?.averageTicket ?? 0, currency)}
-            icon="receipt"
-          />
-        </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <KpiCard
-            testID="kpi-count"
-            label="N° de ventas"
-            value={String(data?.salesCount ?? 0)}
-            icon="cart"
-          />
-          <KpiCard
-            testID="kpi-products"
-            label="Productos vendidos"
-            value={String(Math.round((data?.productsSold ?? 0) * 100) / 100)}
-            icon="cube"
-          />
-          <KpiCard
-            testID="kpi-margin"
-            label="Margen"
-            value={`${(data?.margin ?? 0).toFixed(1)}%`}
-            icon="stats-chart"
-          />
+        {/* KPIs — 2 columns grid */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-sales"
+              label="Ventas"
+              value={fc(data?.totalSales ?? 0)}
+              icon="trending-up"
+              color={t.colors.primary}
+            />
+          </View>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-collected"
+              label="Cobrado"
+              value={fc(data?.totalCollected ?? 0)}
+              icon="cash"
+              color={t.colors.success}
+            />
+          </View>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-pending"
+              label="Pendiente"
+              value={fc(data?.totalPending ?? 0)}
+              icon="time"
+              color={t.colors.warning}
+            />
+          </View>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-expenses"
+              label="Gastos"
+              value={fc(data?.totalExpenses ?? 0)}
+              icon="arrow-down"
+              color={t.colors.error}
+            />
+          </View>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-profit"
+              label="Utilidad"
+              value={fc(data?.estimatedProfit ?? 0)}
+              icon="wallet"
+              color={t.colors.info}
+            />
+          </View>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-ticket"
+              label="Ticket prom."
+              value={fc(data?.averageTicket ?? 0)}
+              icon="receipt"
+            />
+          </View>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-count"
+              label="Nº ventas"
+              value={String(data?.salesCount ?? 0)}
+              icon="cart"
+            />
+          </View>
+          <View style={{ flexBasis: '48%', flexGrow: 1, minWidth: 0 }}>
+            <KpiCard
+              testID="kpi-margin"
+              label="Margen"
+              value={`${(data?.margin ?? 0).toFixed(1)}%`}
+              icon="stats-chart"
+            />
+          </View>
         </View>
 
         {/* Goal */}
         {data?.goal ? (
-          <Card style={{ marginTop: 16 }} testID="goal-card">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <Ionicons name="flag" size={18} color={t.colors.primary} />
-              <Text style={{ color: t.colors.text, fontWeight: '700', flex: 1 }}>
+          <Card style={{ marginTop: 14 }} testID="goal-card">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <Ionicons name="flag" size={16} color={t.colors.primary} />
+              <Text
+                numberOfLines={1}
+                style={{ color: t.colors.text, fontWeight: '700', flex: 1, minWidth: 0 }}
+              >
                 {data.goal.title}
               </Text>
               <Badge label={`${data.goal.percent.toFixed(0)}%`} variant="info" />
@@ -249,19 +276,21 @@ export default function Inicio() {
                 }}
               />
             </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
-              <Text style={{ color: t.colors.textMuted, fontSize: 12 }}>
-                {formatCurrency(data.goal.achieved, currency)} de{' '}
-                {formatCurrency(data.goal.target, currency)}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
+              <Text
+                style={{ color: t.colors.textMuted, fontSize: 11, flexShrink: 1 }}
+                numberOfLines={1}
+              >
+                {fc(data.goal.achieved)} / {fc(data.goal.target)}
               </Text>
-              <Text style={{ color: t.colors.textMuted, fontSize: 12 }}>
-                Falta {formatCurrency(data.goal.remaining, currency)}
+              <Text style={{ color: t.colors.textMuted, fontSize: 11 }} numberOfLines={1}>
+                Falta {fc(data.goal.remaining)}
               </Text>
             </View>
             {data.goal.remaining > 0 ? (
-              <Text style={{ color: t.colors.textMuted, fontSize: 12, marginTop: 4 }}>
-                Promedio diario necesario: {formatCurrency(data.goal.dailyAverageNeeded, currency)} ·{' '}
-                {data.goal.daysLeft} {data.goal.daysLeft === 1 ? 'día' : 'días'} restantes
+              <Text style={{ color: t.colors.textMuted, fontSize: 11, marginTop: 4 }}>
+                Promedio diario: {fc(data.goal.dailyAverageNeeded)} · {data.goal.daysLeft}{' '}
+                {data.goal.daysLeft === 1 ? 'día' : 'días'} restantes
               </Text>
             ) : (
               <Text style={{ color: t.colors.success, fontSize: 12, marginTop: 4, fontWeight: '600' }}>
@@ -291,9 +320,7 @@ export default function Inicio() {
             title="Producto con más ingresos"
             value={data?.topProductByRevenue?.name ?? '—'}
             secondary={
-              data?.topProductByRevenue
-                ? formatCurrency(data.topProductByRevenue.revenue, currency)
-                : ''
+              data?.topProductByRevenue ? formatCurrency(data.topProductByRevenue.revenue, currency) : ''
             }
           />
           <SmartCard
@@ -313,9 +340,7 @@ export default function Inicio() {
             title="Cliente con más saldo pendiente"
             value={data?.topCustomerByDebt?.name ?? '—'}
             secondary={
-              data?.topCustomerByDebt
-                ? formatCurrency(data.topCustomerByDebt.debt, currency)
-                : 'Sin deudas'
+              data?.topCustomerByDebt ? formatCurrency(data.topCustomerByDebt.debt, currency) : 'Sin deudas'
             }
           />
           <SmartCard
@@ -342,27 +367,11 @@ export default function Inicio() {
         {data ? (
           <>
             <SectionHeader title="Pedidos" action="Ver todos" onActionPress={() => router.push('/orders')} />
-            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-              <OrderStatusPill
-                label="Pendientes"
-                count={data.ordersByStatus.pending}
-                color={t.colors.warning}
-              />
-              <OrderStatusPill
-                label="Preparando"
-                count={data.ordersByStatus.preparing}
-                color={t.colors.info}
-              />
-              <OrderStatusPill
-                label="Entregados"
-                count={data.ordersByStatus.delivered}
-                color={t.colors.success}
-              />
-              <OrderStatusPill
-                label="Cancelados"
-                count={data.ordersByStatus.cancelled}
-                color={t.colors.error}
-              />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <OrderStatusPill label="Pendientes" count={data.ordersByStatus.pending} color={t.colors.warning} />
+              <OrderStatusPill label="Preparando" count={data.ordersByStatus.preparing} color={t.colors.info} />
+              <OrderStatusPill label="Entregados" count={data.ordersByStatus.delivered} color={t.colors.success} />
+              <OrderStatusPill label="Cancelados" count={data.ordersByStatus.cancelled} color={t.colors.error} />
             </View>
           </>
         ) : null}
@@ -371,32 +380,53 @@ export default function Inicio() {
         {lineData.length > 1 ? (
           <>
             <SectionHeader title="Ventas por día" />
-            <Card>
-              <LineChart
-                data={lineData}
-                width={chartWidth}
-                height={180}
-                color={t.colors.primary}
-                thickness={3}
-                areaChart
-                startFillColor={t.colors.primary}
-                endFillColor={t.colors.primary}
-                startOpacity={0.3}
-                endOpacity={0.02}
-                noOfSections={4}
-                yAxisColor={'transparent'}
-                xAxisColor={t.colors.border}
-                rulesColor={t.colors.border}
-                rulesType="dashed"
-                yAxisTextStyle={{ color: t.colors.textMuted, fontSize: 10 }}
-                xAxisLabelTextStyle={{ color: t.colors.textMuted, fontSize: 10 }}
-                hideDataPoints={false}
-                dataPointsColor={t.colors.primary}
-                initialSpacing={10}
-                spacing={Math.max(10, chartWidth / Math.max(lineData.length, 1) - 4)}
-                isAnimated
-                animationDuration={600}
-              />
+            <Card
+              style={{ padding: 12, overflow: 'hidden' as any }}
+            >
+              <View
+                onLayout={(e: LayoutChangeEvent) => {
+                  const w = e.nativeEvent.layout.width;
+                  if (Math.abs(w - chartCardWidth) > 1) setChartCardWidth(w);
+                }}
+              >
+                {chartInnerWidth > 0 ? (
+                  <LineChart
+                    data={lineData}
+                    width={chartInnerWidth}
+                    height={170}
+                    color={t.colors.primary}
+                    thickness={3}
+                    areaChart
+                    startFillColor={t.colors.primary}
+                    endFillColor={t.colors.primary}
+                    startOpacity={0.25}
+                    endOpacity={0.02}
+                    noOfSections={4}
+                    yAxisColor={'transparent'}
+                    xAxisColor={t.colors.border}
+                    rulesColor={t.colors.border}
+                    rulesType="dashed"
+                    yAxisTextStyle={{ color: t.colors.textMuted, fontSize: 9 }}
+                    xAxisLabelTextStyle={{
+                      color: t.colors.textMuted,
+                      fontSize: 9,
+                      width: 24,
+                      textAlign: 'center',
+                    }}
+                    yAxisLabelWidth={Y_AXIS_LABEL_WIDTH}
+                    formatYLabel={(v: string) => formatCurrencyCompact(parseFloat(v) || 0, currency).replace(/^\$\s?/, '')}
+                    hideDataPoints={false}
+                    dataPointsColor={t.colors.primary}
+                    dataPointsRadius={3}
+                    initialSpacing={8}
+                    endSpacing={8}
+                    spacing={lineSpacing}
+                    isAnimated
+                    animationDuration={500}
+                    adjustToWidth
+                  />
+                ) : null}
+              </View>
             </Card>
           </>
         ) : null}
@@ -405,23 +435,70 @@ export default function Inicio() {
         {expBarData.length > 0 ? (
           <>
             <SectionHeader title="Gastos por categoría" />
-            <Card>
-              <BarChart
-                data={expBarData}
-                width={chartWidth}
-                height={180}
-                barWidth={Math.max(20, chartWidth / Math.max(expBarData.length, 1) - 16)}
-                noOfSections={4}
-                yAxisColor={'transparent'}
-                xAxisColor={t.colors.border}
-                rulesColor={t.colors.border}
-                rulesType="dashed"
-                yAxisTextStyle={{ color: t.colors.textMuted, fontSize: 10 }}
-                xAxisLabelTextStyle={{ color: t.colors.textMuted, fontSize: 10 }}
-                isAnimated
-                animationDuration={600}
-                spacing={10}
-              />
+            <Card style={{ padding: 12, overflow: 'hidden' as any }}>
+              <View
+                onLayout={(e: LayoutChangeEvent) => {
+                  const w = e.nativeEvent.layout.width;
+                  if (Math.abs(w - chartCardWidth) > 1) setChartCardWidth(w);
+                }}
+              >
+                {chartInnerWidth > 0 ? (
+                  <BarChart
+                    data={expBarData}
+                    width={chartInnerWidth}
+                    height={170}
+                    barWidth={barWidth}
+                    noOfSections={4}
+                    yAxisColor={'transparent'}
+                    xAxisColor={t.colors.border}
+                    rulesColor={t.colors.border}
+                    rulesType="dashed"
+                    yAxisTextStyle={{ color: t.colors.textMuted, fontSize: 9 }}
+                    xAxisLabelTextStyle={{
+                      color: t.colors.textMuted,
+                      fontSize: 9,
+                      width: barWidth + 8,
+                      textAlign: 'center',
+                    }}
+                    yAxisLabelWidth={Y_AXIS_LABEL_WIDTH}
+                    formatYLabel={(v: string) => formatCurrencyCompact(parseFloat(v) || 0, currency).replace(/^\$\s?/, '')}
+                    isAnimated
+                    animationDuration={500}
+                    initialSpacing={8}
+                    endSpacing={8}
+                    spacing={Math.max(6, Math.floor(barWidth / 3))}
+                    barBorderRadius={4}
+                    adjustToWidth
+                  />
+                ) : null}
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                {groupedExp.map((e, i) => (
+                  <View
+                    key={`${e.category}-${i}`}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      paddingHorizontal: 6,
+                      paddingVertical: 3,
+                      backgroundColor: t.colors.surfaceAlt,
+                      borderRadius: 999,
+                    }}
+                  >
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: palette[i % palette.length] }} />
+                    <Text
+                      style={{ color: t.colors.text, fontSize: 11, fontWeight: '600' }}
+                      numberOfLines={1}
+                    >
+                      {e.category}
+                    </Text>
+                    <Text style={{ color: t.colors.textMuted, fontSize: 11 }}>
+                      {formatCurrencyCompact(e.total, currency)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </Card>
           </>
         ) : null}
@@ -468,25 +545,34 @@ function SmartCard({
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View
           style={{
-            width: 40,
-            height: 40,
-            borderRadius: 20,
+            width: 38,
+            height: 38,
+            borderRadius: 19,
             backgroundColor: iconColor + '22',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <Ionicons name={icon} size={20} color={iconColor} />
+          <Ionicons name={icon} size={18} color={iconColor} />
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: t.colors.textMuted, fontSize: 12, fontWeight: '600' }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            numberOfLines={1}
+            style={{ color: t.colors.textMuted, fontSize: 12, fontWeight: '600' }}
+          >
             {title}
           </Text>
-          <Text style={{ color: t.colors.text, fontSize: 16, fontWeight: '700' }} numberOfLines={1}>
+          <Text
+            style={{ color: t.colors.text, fontSize: 15, fontWeight: '700' }}
+            numberOfLines={1}
+          >
             {value}
           </Text>
           {secondary ? (
-            <Text style={{ color: t.colors.textMuted, fontSize: 12, marginTop: 2 }}>
+            <Text
+              numberOfLines={1}
+              style={{ color: t.colors.textMuted, fontSize: 12, marginTop: 2 }}
+            >
               {secondary}
             </Text>
           ) : null}
@@ -501,8 +587,9 @@ function OrderStatusPill({ label, count, color }: { label: string; count: number
   return (
     <View
       style={{
-        flex: 1,
-        minWidth: 100,
+        flexBasis: '48%',
+        flexGrow: 1,
+        minWidth: 0,
         backgroundColor: t.colors.surface,
         borderRadius: 14,
         padding: 12,
@@ -513,7 +600,12 @@ function OrderStatusPill({ label, count, color }: { label: string; count: number
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-        <Text style={{ color: t.colors.textMuted, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+        <Text
+          numberOfLines={1}
+          style={{ color: t.colors.textMuted, fontSize: 12, fontWeight: '600', flex: 1, minWidth: 0 }}
+        >
+          {label}
+        </Text>
       </View>
       <Text style={{ color: t.colors.text, fontSize: 22, fontWeight: '800' }}>{count}</Text>
     </View>

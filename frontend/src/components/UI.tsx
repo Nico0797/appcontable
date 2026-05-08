@@ -321,38 +321,40 @@ export function KpiCard({
       testID={testID}
       style={{
         flex: 1,
+        minWidth: 0,
         backgroundColor: t.colors.surface,
         borderRadius: t.radius.lg,
-        padding: 14,
-        gap: 6,
+        padding: 12,
+        gap: 4,
         borderWidth: t.isDark ? 1 : 0,
         borderColor: t.colors.border,
         ...(t.isDark ? {} : (t.shadow as any)),
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {icon ? (
           <View
             style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
+              width: 24,
+              height: 24,
+              borderRadius: 12,
               backgroundColor: accent + '22',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Ionicons name={icon} size={16} color={accent} />
+            <Ionicons name={icon} size={14} color={accent} />
           </View>
         ) : null}
-        <Text style={{ color: t.colors.textMuted, fontSize: 12, fontWeight: '600', flex: 1 }}>
+        <Text
+          numberOfLines={1}
+          style={{ color: t.colors.textMuted, fontSize: 11, fontWeight: '600', flex: 1 }}
+        >
           {label}
         </Text>
       </View>
       <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        style={{ color: t.colors.text, fontSize: 20, fontWeight: '800' }}
+        style={{ color: t.colors.text, fontSize: 17, fontWeight: '800', flexShrink: 1 }}
       >
         {value}
       </Text>

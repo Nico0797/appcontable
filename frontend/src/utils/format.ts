@@ -14,6 +14,27 @@ export function formatCurrency(value: number, currency: string = 'COP'): string 
   return `${currency} ${safe.toLocaleString()}`;
 }
 
+export function formatCurrencyCompact(value: number, currency: string = 'COP'): string {
+  const safe = isFinite(value) ? value : 0;
+  const abs = Math.abs(safe);
+  const sign = safe < 0 ? '-' : '';
+  const symbol = currency === 'COP' ? '$' : currency === 'USD' ? 'US$' : `${currency} `;
+  if (abs >= 1_000_000_000) {
+    return `${sign}${symbol}${(abs / 1_000_000_000).toLocaleString('es-CO', { maximumFractionDigits: 1 })}MM`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}${symbol}${(abs / 1_000_000).toLocaleString('es-CO', { maximumFractionDigits: 1 })}M`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}${symbol}${Math.round(abs / 1_000).toLocaleString('es-CO')}K`;
+  }
+  return formatCurrency(safe, currency);
+}
+
+export function shouldUseCompact(value: number): boolean {
+  return Math.abs(value) >= 10_000_000;
+}
+
 export function formatDate(iso: string, pattern: string = 'd MMM yyyy'): string {
   try {
     const d = iso.includes('T') ? parseISO(iso) : parseISO(`${iso}T00:00:00`);
