@@ -83,6 +83,13 @@ export default function NewSale() {
       Alert.alert('Monto inválido', 'El monto pagado no puede ser mayor al total');
       return;
     }
+    if (paidN < total - 0.001 && !customer) {
+      Alert.alert(
+        'Falta cliente',
+        'Selecciona un cliente para guardar ventas pendientes o parciales.'
+      );
+      return;
+    }
     const lowStock = items.find((it) => it.product_id != null && it.quantity > it.stock);
     if (lowStock) {
       const proceed = await new Promise<boolean>((resolve) => {

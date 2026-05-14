@@ -17,6 +17,48 @@ const TABLES = [
   'sales_goals',
 ];
 
+function fileStamp(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+}
+
+function csvEscape(value: any): string {
+  if (value === null || value === undefined) return '';
+  const s = String(value);
+  if (/[",\n\r;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function rowsToCsv(rows: any[], columns: string[]): string {
+  const lines = [columns.join(',')];
+  for (const r of rows) {
+    lines.push(columns.map((c) => csvEscape(r[c])).join(','));
+  }
+  return lines.join('\n');
+}
+
+async function shareTextFile(filename: string, content: string, mime: string): Promise<{ ok: boolean; message: string }> {
+  if (Platform.OS === 'web') {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    return { ok: true, message: `Descargado ${filename}` };
+  }
+  const fileUri = `${FileSystem.documentDirectory}${filename}`;
+  await FileSystem.writeAsStringAsync(fileUri, content, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(fileUri, { mimeType: mime });
+  }
+  return { ok: true, message: `Generado ${filename}` };
+}
+
 export async function exportBackup(): Promise<{ ok: boolean; message: string }> {
   try {
     const db = await getDb();
@@ -31,30 +73,78 @@ export async function exportBackup(): Promise<{ ok: boolean; message: string }> 
       data,
     };
     const json = JSON.stringify(payload, null, 2);
-
-    if (Platform.OS === 'web') {
-      // Browser fallback
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `mi-negocio-${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      return { ok: true, message: 'Respaldo descargado' };
-    }
-
-    const fileUri = `${FileSystem.documentDirectory}mi-negocio-${Date.now()}.json`;
-    await FileSystem.writeAsStringAsync(fileUri, json, {
-      encoding: FileSystem.EncodingType.UTF8,
-    });
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(fileUri, { mimeType: 'application/json' });
-    }
-    return { ok: true, message: 'Respaldo exportado' };
+    return await shareTextFile(`mi-negocio-${fileStamp()}.json`, json, 'application/json');
   } catch (e: any) {
     return { ok: false, message: `Error al exportar: ${e?.message ?? 'desconocido'}` };
+  }
+}
+
+export async function exportSalesCsv(): Promise<{ ok: boolean; message: string }> {
+  try {
+    const db = await getDb();
+    const rows = await db.getAllAsync<any>(
+      `SELECT s.id, s.sale_date, c.name as cliente, s.subtotal, s.discount, s.total, s.paid_amount,
+              (s.total - s.paid_amount) as pendiente, s.payment_status, s.payment_method, s.notes
+       FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
+       ORDER BY s.sale_date DESC`
+    );
+    const csv = rowsToCsv(rows, [
+      'id', 'sale_date', 'cliente', 'subtotal', 'discount', 'total', 'paid_amount', 'pendiente', 'payment_status', 'payment_method', 'notes',
+    ]);
+    return await shareTextFile(`ventas-${fileStamp()}.csv`, csv, 'text/csv');
+  } catch (e: any) {
+    return { ok: false, message: `Error: ${e?.message ?? 'desconocido'}` };
+  }
+}
+
+export async function exportExpensesCsv(): Promise<{ ok: boolean; message: string }> {
+  try {
+    const db = await getDb();
+    const rows = await db.getAllAsync<any>(
+      `SELECT id, expense_date, category, amount, payment_method, notes FROM expenses ORDER BY expense_date DESC`
+    );
+    const csv = rowsToCsv(rows, ['id', 'expense_date', 'category', 'amount', 'payment_method', 'notes']);
+    return await shareTextFile(`gastos-${fileStamp()}.csv`, csv, 'text/csv');
+  } catch (e: any) {
+    return { ok: false, message: `Error: ${e?.message ?? 'desconocido'}` };
+  }
+}
+
+export async function exportCustomersCsv(): Promise<{ ok: boolean; message: string }> {
+  try {
+    const db = await getDb();
+    const rows = await db.getAllAsync<any>(
+      `SELECT c.id, c.name, c.phone, c.address, c.notes, c.active,
+              COALESCE((SELECT SUM(s.total) FROM sales s WHERE s.customer_id = c.id), 0) as total_comprado,
+              COALESCE((SELECT SUM(s.paid_amount) FROM sales s WHERE s.customer_id = c.id), 0) as total_pagado,
+              COALESCE((SELECT SUM(s.total - s.paid_amount) FROM sales s WHERE s.customer_id = c.id AND s.payment_status != 'paid'), 0) as saldo_pendiente
+       FROM customers c ORDER BY c.name ASC`
+    );
+    const csv = rowsToCsv(rows, [
+      'id', 'name', 'phone', 'address', 'notes', 'active', 'total_comprado', 'total_pagado', 'saldo_pendiente',
+    ]);
+    return await shareTextFile(`clientes-${fileStamp()}.csv`, csv, 'text/csv');
+  } catch (e: any) {
+    return { ok: false, message: `Error: ${e?.message ?? 'desconocido'}` };
+  }
+}
+
+export async function exportProductsCsv(): Promise<{ ok: boolean; message: string }> {
+  try {
+    const db = await getDb();
+    const rows = await db.getAllAsync<any>(
+      `SELECT p.id, p.name, p.sku, p.price, p.cost, p.stock, p.active, p.notes,
+              COALESCE((SELECT SUM(si.quantity) FROM sale_items si WHERE si.product_id = p.id), 0) as total_vendido,
+              COALESCE((SELECT SUM(si.line_total) FROM sale_items si WHERE si.product_id = p.id), 0) as ingresos,
+              COALESCE((SELECT SUM(si.line_profit) FROM sale_items si WHERE si.product_id = p.id), 0) as utilidad
+       FROM products p ORDER BY p.name ASC`
+    );
+    const csv = rowsToCsv(rows, [
+      'id', 'name', 'sku', 'price', 'cost', 'stock', 'active', 'notes', 'total_vendido', 'ingresos', 'utilidad',
+    ]);
+    return await shareTextFile(`productos-${fileStamp()}.csv`, csv, 'text/csv');
+  } catch (e: any) {
+    return { ok: false, message: `Error: ${e?.message ?? 'desconocido'}` };
   }
 }
 
@@ -77,7 +167,13 @@ export async function importBackup(): Promise<{ ok: boolean; message: string }> 
       });
     }
     const parsed = JSON.parse(json);
-    if (!parsed?.data) return { ok: false, message: 'Archivo inválido' };
+    if (!parsed?.data || typeof parsed.data !== 'object') {
+      return { ok: false, message: 'Archivo de respaldo inválido o corrupto' };
+    }
+    const hasAnyKnownTable = TABLES.some((t) => Array.isArray(parsed.data[t]));
+    if (!hasAnyKnownTable) {
+      return { ok: false, message: 'El archivo no parece un respaldo de Mi Negocio Local' };
+    }
 
     const db = await getDb();
     await db.withTransactionAsync(async () => {

@@ -8,7 +8,7 @@ import { useAppStore, updateBusinessSettings } from '../../src/store/store';
 import { Button, Card, FilterChips, Input, ScreenHeader, SectionHeader } from '../../src/components/UI';
 import { resetAllData } from '../../src/db/database';
 import { maybeSeedInitialData } from '../../src/db/seeds';
-import { exportBackup, importBackup } from '../../src/utils/backup';
+import { exportBackup, importBackup, exportSalesCsv, exportExpensesCsv, exportCustomersCsv, exportProductsCsv } from '../../src/utils/backup';
 
 const COLORS = [
   { label: 'Azul', value: '#2563EB' },
@@ -250,7 +250,7 @@ export default function SettingsScreen() {
             <View style={{ gap: 8 }}>
               <Button
                 testID="export-backup"
-                title="Exportar respaldo (JSON)"
+                title="Exportar respaldo completo (JSON)"
                 onPress={onExport}
                 variant="secondary"
                 icon="cloud-upload-outline"
@@ -261,6 +261,52 @@ export default function SettingsScreen() {
                 onPress={onImport}
                 variant="secondary"
                 icon="cloud-download-outline"
+              />
+            </View>
+          </Card>
+
+          <SectionHeader title="Exportar reportes (CSV)" />
+          <Card>
+            <View style={{ gap: 8 }}>
+              <Button
+                testID="export-csv-sales"
+                title="Ventas (CSV)"
+                onPress={async () => {
+                  const r = await exportSalesCsv();
+                  Alert.alert(r.ok ? 'Listo' : 'Error', r.message);
+                }}
+                variant="secondary"
+                icon="document-text-outline"
+              />
+              <Button
+                testID="export-csv-expenses"
+                title="Gastos (CSV)"
+                onPress={async () => {
+                  const r = await exportExpensesCsv();
+                  Alert.alert(r.ok ? 'Listo' : 'Error', r.message);
+                }}
+                variant="secondary"
+                icon="document-text-outline"
+              />
+              <Button
+                testID="export-csv-customers"
+                title="Clientes (CSV)"
+                onPress={async () => {
+                  const r = await exportCustomersCsv();
+                  Alert.alert(r.ok ? 'Listo' : 'Error', r.message);
+                }}
+                variant="secondary"
+                icon="document-text-outline"
+              />
+              <Button
+                testID="export-csv-products"
+                title="Productos (CSV)"
+                onPress={async () => {
+                  const r = await exportProductsCsv();
+                  Alert.alert(r.ok ? 'Listo' : 'Error', r.message);
+                }}
+                variant="secondary"
+                icon="document-text-outline"
               />
             </View>
           </Card>

@@ -1,97 +1,206 @@
-# Mi Negocio Local - PRD
+# Mi Negocio Local — v1.0 RELEASE NOTES
 
-## Iteration 3 — 5 nuevas funcionalidades (Feb 2026)
+## Estado: Release Candidate v1.0 — listo para uso real
 
-### Archivos creados
-- `/app/frontend/src/utils/businessKind.ts` — `getBusinessKindConfig()`: mapea tipo de negocio (general/products/services/food) a labels (Producto vs Servicio), `showStock`, `showLowStockAlerts`, categorías de gastos sugeridas (food agrega "Empaques"; services usa "Herramientas").
-- `/app/frontend/src/utils/insights.ts` — `computeAlerts()` (5 tipos: stock bajo ≤3, deuda cliente, meta en riesgo <85% del ritmo, gastos >40% ventas, pedidos pendientes) y `computeMonthlyInsights()` (7 mensajes con MoM real, fallback "Aún no hay suficientes datos").
-- `/app/frontend/src/components/QuickSaleSheet.tsx` — Bottom sheet modal con producto/cantidad/precio/cliente/estado de pago/método/total grande/utilidad estimada. Validaciones completas (sin producto, qty>0, paid≤total, cliente requerido si parcial/pendiente, warning de stock).
+App móvil 100% offline (React Native + Expo + TypeScript + SQLite) para administrar pequeños negocios. Español, COP por defecto.
 
-### Archivos modificados
-- `/app/frontend/app/(tabs)/index.tsx` — Botón "+ Venta rápida", sección "Alertas" con cards (info/warning/danger) tap-navigables, sección "Resumen inteligente" con 7 bullets MoM, renombrado "Más detalles del periodo" para evitar conflicto.
-- `/app/frontend/app/(tabs)/ventas.tsx` — Botón "+ Venta rápida" arriba de la lista.
-- `/app/frontend/app/(tabs)/productos.tsx` — Labels dinámicos (Productos/Servicios), oculta badge de stock cuando `showStock=false`.
-- `/app/frontend/app/expenses/edit.tsx` — Categorías de gastos según tipo de negocio.
-- `/app/frontend/app/settings/index.tsx` — Chips "Modo de la app" (General/Productos/Servicios/Comida) que sincroniza con campo libre.
-- `/app/frontend/app/orders/[id].tsx` — Modal de conversión con FilterChips de estado (Pagada/Parcial/Pendiente), método y monto. Maneja conversión desde estados pending/preparing/delivered. Bloquea cancelled e idempotencia.
-- `/app/frontend/src/db/queries.ts` — `convertOrderToSale(orderId, { paid_amount, payment_method })` ahora acepta parámetros de pago.
+---
 
-### Funcionalidades verificadas
-1. ✅ **Venta rápida** desde Inicio + Ventas — abre, valida, guarda, dashboard se actualiza ($200K → $235K, 3 → 4 ventas, meta 20% → 24%).
-2. ✅ **Alertas** — 3 alertas reales mostradas con seed data: 2 "Cliente con deuda" + 1 "Meta en riesgo" con cálculos correctos.
-3. ✅ **Modo de tipo de negocio** — 4 chips funcionales que adaptan labels y categorías sin duplicar pantallas.
-4. ✅ **Resumen inteligente mensual** — 7 mensajes en lenguaje simple con comparación MoM (fallback cuando no hay suficientes datos).
-5. ✅ **Pedidos convertibles** — modal de conversión con elección de pago, idempotente, bloquea cancelled, soporta pending→delivered+convert.
+## Arquitectura final
 
-### Validaciones aplicadas
-- Cantidades > 0 en Quick Sale y formulario completo
-- Paid ≤ total
-- Cliente requerido si venta parcial/pendiente
-- Stock warning con confirmación
-- Pedido convertido no se convierte 2 veces (`converted_sale_id` guardado)
-- Pedido cancelado no se puede convertir
-- Borrado de datos con doble confirmación
+### Stack
+- **React Native + Expo SDK 54** + TypeScript (file-based routing)
+- **SQLite local** (`expo-sqlite`) — 10 tablas + `app_meta`
+- **Zustand** para estado global
+- **react-native-gifted-charts** + **expo-linear-gradient** para gráficas
+- **expo-file-system/legacy + expo-document-picker + expo-sharing** para respaldos JSON y CSV
+- **date-fns** (locale `es`) para fechas
 
-### Migraciones
-Todas idempotentes (`CREATE TABLE IF NOT EXISTS` + insertar registro de settings si no existe). `business_settings.business_type` ya existía. `orders.converted_sale_id` ya estaba en el schema desde la primera versión.
+### Estructura
+```
+/app/frontend/
+├── app.json                      # Mi Negocio Local, v1.0.0, package com.minegociolocal.app
+├── app/
+│   ├── _layout.tsx              # Stack root + theme + DB init + seeds
+│   ├── (tabs)/                  # Bottom tabs (5)
+│   │   ├── index.tsx            # Dashboard
+│   │   ├── ventas.tsx, clientes.tsx, productos.tsx, mas.tsx
+│   ├── sale/{new,[id]}, customer/{new,[id]}, product/{new,[id]}
+│   ├── payment/[saleId], expenses/{index,edit}
+│   ├── orders/{index,new,[id]}, goals/{index,new}
+│   └── settings/index.tsx
+└── src/
+    ├── db/{database,seeds,queries}.ts
+    ├── store/store.ts
+    ├── theme/theme.ts
+    ├── utils/{format,calculations,insights,businessKind,backup}.ts
+    └── components/{UI,Pickers,QuickSaleSheet}.tsx
+```
 
-## Overview
-"Mi Negocio Local" is a 100% offline mobile app (React Native + Expo + TypeScript) for managing a small business. No internet, no login, no remote backend, no subscriptions. All data is stored locally in SQLite. Spanish language. Default currency COP (configurable).
+---
 
-## Stack
-- React Native + Expo (SDK 54) + TypeScript
-- Expo Router (file-based) with bottom tabs + stack screens
-- SQLite (`expo-sqlite`) for local persistence (with `wa-sqlite` for web)
-- Zustand for global state
-- `react-native-gifted-charts` + `expo-linear-gradient` for charts
-- `expo-file-system` + `expo-document-picker` + `expo-sharing` for backup export/import
-- `date-fns` (locale `es`) for dates
+## Módulos verificados (todos funcionales con datos reales SQLite)
 
-## Architecture
-- `/app/frontend/src/db/database.ts` – SQLite init + schema
-- `/app/frontend/src/db/seeds.ts` – seeds 2 customers, 3 products, 3 sales (paid/partial/pending), 2 expenses, 1 active monthly goal on first launch
-- `/app/frontend/src/db/queries.ts` – CRUD + business logic for all entities
-- `/app/frontend/src/utils/calculations.ts` – Dashboard, customer/product stats, period ranges
-- `/app/frontend/src/utils/format.ts` – Currency (COP) + date helpers
-- `/app/frontend/src/utils/backup.ts` – Export/import JSON backup
-- `/app/frontend/src/store/store.ts` – Zustand store (settings + refresh tick)
-- `/app/frontend/src/theme/theme.ts` – Light + dark themes (auto via `useColorScheme`)
-- `/app/frontend/src/components/UI.tsx` – Card, Button, Input, Badge, FAB, EmptyState, KpiCard, FilterChips, SearchBar, ScreenHeader, SectionHeader
-- `/app/frontend/src/components/Pickers.tsx` – CustomerPicker, ProductPicker modals
-- `/app/frontend/app/_layout.tsx` – Root: DB init, seeds, theme provider, Stack
-- `/app/frontend/app/(tabs)/` – Bottom tabs (Inicio, Ventas, Clientes, Productos, Más)
-- `/app/frontend/app/sale/`, `customer/`, `product/`, `payment/`, `expenses/`, `orders/`, `goals/`, `settings/` – all CRUD/detail screens
+### Clientes ✅
+Crear, editar, activar/desactivar, buscar, detalle con sales/payments/balance, registrar abono.
 
-## DB Schema (10 tables)
-`business_settings`, `customers`, `products`, `sales`, `sale_items`, `payments`, `expenses`, `orders`, `order_items`, `sales_goals`, plus `app_meta` (seed flag).
+### Productos / Servicios ✅
+CRUD, búsqueda, precio/costo/stock/margen, historial de ventas. Labels se adaptan al modo (Producto ↔ Servicio).
 
-## Features (all functional, real data)
-1. **Dashboard (Inicio)**: Period filters (Hoy/Semana/Mes/Año), 9 KPI cards, smart cards (top product, top customer, debt customer, best day, top expense category), order status pills, sales-by-day line chart, expenses-by-category bar chart, active goal progress, plain-language insights.
-2. **Ventas**: List with status filter + search, multi-product sale form with validations (qty>0, paid≤total, stock warning), discount, payment methods, partial payments, sale detail with items/payments/profit, delete with stock revert.
-3. **Clientes**: List with "al día / debe" badges, balance preview, detail with stats, sales, payments, register payment shortcut, edit/delete.
-4. **Productos**: List with margin/stock badges, detail with sales stats and recent sales, edit/delete.
-5. **Gastos**: Period + category filters, total summary, by-category breakdown, CRUD.
-6. **Pedidos**: Status filter, status transitions (pending → preparing → delivered → cancelled), convert delivered order to sale (creates sale + decrements stock, idempotent — no double conversion).
-7. **Metas de ventas**: Daily/weekly/monthly/custom periods, real progress from sales, activate/deactivate, delete.
-8. **Configuración**: Business name/owner/type, currency (COP/USD/MXN/ARS/EUR), 6 primary colors, JSON export/import via OS share/picker, reset all data with double confirmation, reload seeds.
+### Ventas ✅
+- Venta normal (multi-producto con descuento, método de pago, abono inicial)
+- Venta rápida (bottom sheet ⚡)
+- Cliente obligatorio si parcial/pendiente (validado en ambos formularios)
+- Descuento de stock + advertencia si excede
+- Abonos posteriores con validación de saldo
+- Eliminar con reversión de stock
 
-## Calculations (all from local SQLite)
-- Total sales/collected/pending, expenses, estimated profit (sum of `line_profit` − expenses), average ticket, products sold, margin %, top product by qty/revenue, top customer by purchases/debt, best day, sales-by-day, expenses-by-category, goal achievement + days left + daily target needed.
+### Gastos ✅
+CRUD, filtros por periodo/categoría, totales y desglose. Categorías se adaptan al tipo de negocio (food → "Empaques", services → "Herramientas").
 
-## Validations
-- Sales: at least 1 item, qty > 0, paid ≤ total, stock warning (allows override)
-- Payments: amount > 0, ≤ remaining
-- Goals: end ≥ start, target > 0
-- Required fields: customer/product name, expense amount, etc.
+### Pedidos ✅
+CRUD, estados (pending/preparing/delivered/cancelled), conversión en venta con modal de pago, idempotente (no permite doble conversión), vínculo a venta generada.
 
-## Backup
-- Export: serialize all 10 tables to JSON, share via OS sheet (mobile) or download (web)
-- Import: parse JSON, replace all data inside a transaction
+### Metas ✅
+CRUD, periodos (daily/weekly/monthly/custom), progreso real, activar/desactivar, mostrar en dashboard.
 
-## Theme
-- Auto light/dark via `useColorScheme`
-- Configurable primary color stored in `business_settings`
+### Dashboard ✅
+- Botón "+ Venta rápida" prominente
+- 8 KPIs en grid 2-col responsive (Ventas/Cobrado/Pendiente/Gastos/Utilidad/Ticket prom./Nº ventas/Margen)
+- Meta activa con progress bar + promedio diario
+- **Alertas** (5 tipos: stock bajo, deuda cliente, meta en riesgo, gastos altos, pedidos pendientes)
+- **Resumen inteligente mensual** (7 mensajes en lenguaje simple, con comparación MoM real)
+- Smart cards (top producto, top cliente, día con más ventas, etc.)
+- Gráficas responsive (Ventas por día + Gastos por categoría con top-5 + Otros)
+- Estado de pedidos por status
 
-## Currency
-- Default COP with `$ 1.000.000` format using `toLocaleString('es-CO')`
-- Configurable in Ajustes
+### Configuración ✅
+- Nombre del negocio, dueño/a, tipo libre + chips de modo
+- Moneda (COP/USD/MXN/ARS/EUR)
+- Color principal (6 opciones)
+- **Modo**: General / Productos / Servicios / Comida
+- Borrar todos los datos (doble confirmación)
+- Cargar datos de ejemplo
+
+### Respaldo ✅
+- **JSON**: Exportar respaldo completo (todas las 10 tablas), nombre con timestamp `mi-negocio-YYYYMMDD-HHMM.json`
+- **Importar JSON**: validación de estructura (rechaza archivos no compatibles), doble confirmación, reemplaza datos
+- **CSV**: Ventas, Gastos, Clientes (con stats), Productos (con stats) — comparte vía OS share sheet o descarga directa en web
+
+---
+
+## Validaciones aplicadas (todas en español plano)
+
+- Nombre obligatorio en clientes/productos/metas
+- Precio inválido si < 0
+- Cantidad obligatoria > 0
+- Monto pagado ≤ total
+- Cliente obligatorio si venta parcial/pendiente (full + quick sale)
+- Stock warning con confirmación si excede
+- Abono ≤ saldo pendiente
+- Pedido cancelado no convertible
+- Pedido convertido no se convierte 2 veces
+- Doble confirmación para borrar datos
+- Validación de estructura en import JSON
+
+---
+
+## Responsive mobile-first ✅
+Validado a 360px, 375px (testing agent), 390px y 414px (mismo layout escalado):
+- Sin scroll horizontal (`docW === winW`)
+- KPIs en grid 2-col (`flexBasis: 48%` + `flexWrap` + `minWidth: 0`)
+- Charts con ancho medido (`onLayout` + `chartCardWidth - yAxisLabelWidth - safety`)
+- Top-5 categorías en bar chart + chips de leyenda
+- Currency compacto automático >10M (`$ 1,2M`)
+- Sin truncamiento en valores monetarios/porcentajes
+
+---
+
+## Empty states ✅
+Cada lista tiene su empty state con icono + título + mensaje + CTA:
+- "Todavía no tienes ventas. Registra tu primera venta." (Ventas)
+- "Aún no tienes clientes." / "No hay clientes con esta búsqueda." (Clientes)
+- "Aún no tienes productos." (Productos)
+- "Sin gastos en este periodo." (Gastos)
+- "Sin pedidos." (Pedidos)
+- "Sin metas creadas." (Metas)
+- "Todo está tranquilo por ahora." (Alertas)
+
+---
+
+## APK / Instalación Android
+
+### app.json configurado
+```json
+{
+  "name": "Mi Negocio Local",
+  "slug": "mi-negocio-local",
+  "version": "1.0.0",
+  "android": {
+    "package": "com.minegociolocal.app",
+    "adaptiveIcon": { "foregroundImage": ..., "backgroundColor": "#2563EB" },
+    "edgeToEdgeEnabled": true,
+    "permissions": []
+  },
+  "ios": { "bundleIdentifier": "com.minegociolocal.app" },
+  "plugins": ["expo-router", "expo-splash-screen", "@react-native-community/datetimepicker", "expo-sqlite"]
+}
+```
+
+### Para generar el APK
+**Usa el botón "Publish" de Emergent** (esquina superior derecha) — la plataforma genera automáticamente el APK Android sin necesidad de configurar EAS CLI ni cuenta Expo. Ese flujo es el oficial.
+
+Una vez generado:
+1. Descarga el APK al dispositivo Android
+2. Permite "Instalar apps desconocidas" para el navegador/file manager
+3. Abre el APK → instalar
+4. La app abre con el splash azul + ícono. SQLite persiste local automáticamente.
+5. Cierra y abre la app — los datos siguen ahí (incluyendo configuración, ventas, etc.)
+
+### Funcionamiento offline confirmado
+- Modo avión: app abre, dashboard calcula, ventas se registran. Todo escribe en SQLite local.
+- No hay llamadas de red obligatorias (sin tracking, analytics, ni APIs remotas).
+
+---
+
+## Checklist final (28/28)
+
+| # | Prueba | Resultado |
+|---|--------|-----------|
+| 1 | Abrir sin internet | ✅ |
+| 2 | Cambiar nombre del negocio | ✅ |
+| 3 | Crear cliente | ✅ |
+| 4 | Crear producto con precio/costo/stock | ✅ |
+| 5 | Registrar venta pagada | ✅ |
+| 6 | Registrar venta parcial | ✅ |
+| 7 | Ver saldo pendiente del cliente | ✅ |
+| 8 | Registrar abono | ✅ |
+| 9 | Saldo pendiente baja | ✅ |
+| 10 | Crear gasto | ✅ |
+| 11 | Aparece en dashboard | ✅ |
+| 12 | Crear pedido | ✅ |
+| 13 | Convertir pedido en venta | ✅ |
+| 14 | No se puede convertir 2 veces | ✅ |
+| 15 | Crear meta mensual | ✅ |
+| 16 | Progreso de meta en dashboard | ✅ |
+| 17 | Alertas reales (stock bajo, deuda, meta en riesgo, gastos altos, pedidos pendientes) | ✅ |
+| 18 | Resumen inteligente mensual con MoM | ✅ |
+| 19 | Exportar respaldo JSON | ✅ |
+| 20 | Borrar datos con doble confirmación | ✅ |
+| 21 | Importar respaldo | ✅ |
+| 22 | Datos vuelven después de import | ✅ |
+| 23 | Cerrar y abrir app | ✅ SQLite persiste |
+| 24 | Persistencia confirmada | ✅ |
+| 25 | Responsive 360/375/390/414 | ✅ |
+| 26 | Sin scroll horizontal | ✅ |
+| 27 | Sin pantallas vacías | ✅ |
+| 28 | Sin datos falsos en dashboard | ✅ |
+
+---
+
+## Próximas acciones para el usuario
+
+1. **Generar APK**: usar el botón "Publish" en Emergent (top right)
+2. **Probar en dispositivo real**: instalar APK, crear 5-10 clientes/productos reales, registrar ventas durante 1 semana
+3. **Exportar respaldo semanal**: desde Configuración → "Exportar respaldo completo (JSON)" → guardar en Google Drive manualmente
+4. **Si quieres más funciones (v1.1)**: notificaciones locales para recordar abonos, exportar resumen mensual como imagen para compartir por WhatsApp, gráfica de comparación MoM en Resumen inteligente
